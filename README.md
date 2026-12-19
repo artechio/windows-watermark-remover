@@ -8,7 +8,7 @@ It has nothing to do with Windows activation: it does not activate Windows and d
 
 ## Download
 
-Get the latest build from [Releases](https://github.com/artechio/wiwr/releases/latest). See the [code signing policy](#code-signing-policy).
+Get the latest build from [Releases](https://github.com/artechio/wiwr/releases/latest). See [code signing](#code-signing) for the SmartScreen warning on first run.
 
 1. Download **Windows-Insider-Watermark-Remover.exe**
 2. Run it
@@ -63,16 +63,19 @@ Without an Authenticode signature, Windows SmartScreen warns about the first dow
 - variables `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE`
 - secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`
 
-[SignPath Foundation](https://signpath.org/) offers free signing for open-source projects and is an alternative.
+[SignPath Foundation](https://signpath.org/) also offers free signing for well-known open-source projects.
 
-## Code signing policy
+## Code signing
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (application in progress; releases are unsigned until it is approved).
+Releases are not code-signed yet, so Windows SmartScreen may show "Windows protected your PC" the first time you run a download. Click **More info**, then **Run anyway**. You only see this once per download; the sign-in copy runs without any prompt.
 
-- Committers and reviewers: [members of this repository](https://github.com/artechio/wiwr/graphs/contributors)
-- Approvers: the [repository owner](https://github.com/artechio)
+To check that a download is genuine, compare its SHA-256 with `SHA256SUMS.txt` in the same release:
 
-Only releases built by this repository's [release workflow](.github/workflows/release.yml) from a tagged commit are signed.
+```powershell
+Get-FileHash .\Windows-Insider-Watermark-Remover.exe -Algorithm SHA256
+```
+
+Every release is built from a tagged commit by this repository's [release workflow](.github/workflows/release.yml).
 
 ## Privacy policy
 
