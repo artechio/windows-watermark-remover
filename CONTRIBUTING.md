@@ -4,7 +4,7 @@ Thanks for helping out. Bug reports, fixes and ideas are all welcome.
 
 ## Reporting a bug
 
-Open a [bug report](https://github.com/artechio/windows-watermark-remover/issues/new/choose). Include:
+Open a [bug report](https://github.com/artechio/wiwr/issues/new/choose). Include:
 
 - your Windows build (run `winver`)
 - the app version (shown at the bottom of the window)

@@ -8,7 +8,7 @@ It has nothing to do with Windows activation: it does not activate Windows and d
 
 ## Download
 
-Get the latest build from [Releases](https://github.com/artechio/windows-watermark-remover/releases/latest).
+Get the latest build from [Releases](https://github.com/artechio/wiwr/releases/latest).
 
 1. Download **Windows-Insider-Watermark-Remover.exe**
 2. Run it
@@ -29,7 +29,7 @@ The app checks for a new release when it opens and offers **Update and restart**
 
 Older versions copied the browser's "downloaded from the internet" mark onto the sign-in copy, so Windows asked about it at every sign-in. From 2.6.0 the mark is removed from the sign-in copy. To fix an existing copy, open 2.6.0 once and click **Remove watermark**.
 
-CI builds are also available from [Actions](https://github.com/artechio/windows-watermark-remover/actions).
+CI builds are also available from [Actions](https://github.com/artechio/wiwr/actions).
 
 ## What it does
 

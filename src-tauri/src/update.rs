@@ -18,12 +18,12 @@ use crate::net;
 use crate::startup::{append_startup_log, record_installed_version, replace_exe};
 
 const LATEST_API: &str =
-    "https://api.github.com/repos/artechio/windows-watermark-remover/releases/latest";
-/// The second entry keeps updates working if the repository is renamed to
-/// match the app (GitHub redirects the API call, not the download URL check).
+    "https://api.github.com/repos/artechio/wiwr/releases/latest";
+/// Download links must come from this project. The second entry is the
+/// repository's name before it was renamed to `wiwr`.
 const ALLOWED_URL_PREFIXES: [&str; 2] = [
+    "https://github.com/artechio/wiwr/releases/download/",
     "https://github.com/artechio/windows-watermark-remover/releases/download/",
-    "https://github.com/artechio/windows-insider-watermark-remover/releases/download/",
 ];
 const ASSET_NAME: &str = "Windows-Insider-Watermark-Remover.exe";
 /// Asset name used before 2.6.0, accepted as a fallback.

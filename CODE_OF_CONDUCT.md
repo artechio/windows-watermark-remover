@@ -24,7 +24,7 @@ This applies in all project spaces: issues, pull requests, discussions, and anyw
 
 ## Enforcement
 
-Report problems privately to the maintainers through [a private report](https://github.com/artechio/windows-watermark-remover/security/advisories/new). Reports are reviewed promptly and kept confidential. Maintainers may edit or remove contributions, or temporarily or permanently ban anyone whose behaviour breaks this code.
+Report problems privately to the maintainers through [a private report](https://github.com/artechio/wiwr/security/advisories/new). Reports are reviewed promptly and kept confidential. Maintainers may edit or remove contributions, or temporarily or permanently ban anyone whose behaviour breaks this code.
 
 ## Attribution
 

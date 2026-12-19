@@ -2,13 +2,13 @@
 
 ## Supported versions
 
-Only the [latest release](https://github.com/artechio/windows-watermark-remover/releases/latest) gets fixes. The app updates itself, so please update before reporting.
+Only the [latest release](https://github.com/artechio/wiwr/releases/latest) gets fixes. The app updates itself, so please update before reporting.
 
 ## Reporting a vulnerability
 
 Please **don't** open a public issue. Report it privately through GitHub instead:
 
-**[Report a vulnerability](https://github.com/artechio/windows-watermark-remover/security/advisories/new)**
+**[Report a vulnerability](https://github.com/artechio/wiwr/security/advisories/new)**
 
 Include what you found, how to reproduce it, and which version and Windows build you used. You should get a reply within a week. Once a fix is released, we will credit you in the release notes unless you would rather stay anonymous.
 
