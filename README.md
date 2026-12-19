@@ -8,7 +8,7 @@ It has nothing to do with Windows activation: it does not activate Windows and d
 
 ## Download
 
-Get the latest build from [Releases](https://github.com/artechio/wiwr/releases/latest).
+Get the latest build from [Releases](https://github.com/artechio/wiwr/releases/latest). See the [code signing policy](#code-signing-policy).
 
 1. Download **Windows-Insider-Watermark-Remover.exe**
 2. Run it
@@ -64,6 +64,26 @@ Without an Authenticode signature, Windows SmartScreen warns about the first dow
 - secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`
 
 [SignPath Foundation](https://signpath.org/) offers free signing for open-source projects and is an alternative.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (application in progress; releases are unsigned until it is approved).
+
+- Committers and reviewers: [members of this repository](https://github.com/artechio/wiwr/graphs/contributors)
+- Approvers: the [repository owner](https://github.com/artechio)
+
+Only releases built by this repository's [release workflow](.github/workflows/release.yml) from a tagged commit are signed.
+
+## Privacy policy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+It contacts only these services, and sends no personal data to them:
+
+- `msdl.microsoft.com`, Microsoft's public symbol server, to download the symbol file for your Windows build's `shell32.dll`.
+- `api.github.com` and `github.com`, to check this repository's releases for updates and download them.
+
+It does not collect usage data or analytics. Logs and saved settings stay on your computer under `%LOCALAPPDATA%\Windows Insider Watermark Remover`.
 
 ## Credits
 
