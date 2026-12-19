@@ -15,6 +15,7 @@ use windows::Win32::System::Registry::{
 };
 
 use crate::constants::{app_home, data_dir, installed_exe_path, RUN_VALUE_NAME};
+use crate::update::current_version;
 
 const RUN_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -38,70 +39,154 @@ fn paths_equal(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// Remove the "downloaded from the internet" mark (the `:Zone.Identifier`
+/// stream). `fs::copy` carries it over from the browser download, and with it
+/// Windows shows "Do you want to run this file?" at every sign-in.
+pub fn strip_motw(path: &Path) {
+    let mut stream = path.as_os_str().to_owned();
+    stream.push(":Zone.Identifier");
+    // Usually absent; only log when there was one to remove.
+    if fs::remove_file(&stream).is_ok() {
+        append_startup_log(&format!("Removed the downloaded-file mark from {}", path.display()));
+    }
+}
+
+fn version_file() -> PathBuf {
+    app_home().join("installed-version.txt")
+}
+
+/// Version of the LocalAppData copy: read from the exe's own version
+/// resource, falling back to the version we recorded when installing it.
+pub fn installed_version() -> Option<semver::Version> {
+    let dest = installed_exe_path();
+    if !dest.exists() {
+        return None;
+    }
+    exe_file_version(&dest).or_else(|| {
+        let text = fs::read_to_string(version_file()).ok()?;
+        semver::Version::parse(text.trim()).ok()
+    })
+}
+
+/// FileVersion from an exe's VS_FIXEDFILEINFO (tauri-build embeds it).
+fn exe_file_version(path: &Path) -> Option<semver::Version> {
+    use windows::Win32::Storage::FileSystem::{
+        GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW, VS_FIXEDFILEINFO,
+    };
+    let wpath = wide(&path.to_string_lossy());
+    unsafe {
+        let size = GetFileVersionInfoSizeW(PCWSTR(wpath.as_ptr()), None);
+        if size == 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; size as usize];
+        GetFileVersionInfoW(PCWSTR(wpath.as_ptr()), 0, size, buf.as_mut_ptr() as *mut _).ok()?;
+        let mut info: *mut std::ffi::c_void = std::ptr::null_mut();
+        let mut len = 0u32;
+        let root = wide("\\");
+        if !VerQueryValueW(buf.as_ptr() as *const _, PCWSTR(root.as_ptr()), &mut info, &mut len).as_bool()
+            || info.is_null()
+            || (len as usize) < std::mem::size_of::<VS_FIXEDFILEINFO>()
+        {
+            return None;
+        }
+        let fixed = &*(info as *const VS_FIXEDFILEINFO);
+        if fixed.dwFileVersionMS == 0 && fixed.dwFileVersionLS == 0 {
+            return None;
+        }
+        Some(semver::Version::new(
+            (fixed.dwFileVersionMS >> 16) as u64,
+            (fixed.dwFileVersionMS & 0xFFFF) as u64,
+            (fixed.dwFileVersionLS >> 16) as u64,
+        ))
+    }
+}
+
+pub fn record_installed_version(version: &semver::Version) {
+    let _ = fs::write(version_file(), version.to_string());
+}
+
+/// Swap in a new exe at `dest`. A running exe cannot be overwritten or
+/// deleted, but it can be renamed, so the old file moves aside to `.old`
+/// and is cleaned up on a later start.
+pub fn replace_exe(dest: &Path, write_new: impl FnOnce(&Path) -> std::io::Result<()>) -> Result<(), String> {
+    // Unique per process: the UI and the sign-in copy may update at once.
+    let tmp = dest.with_extension(format!("exe.{}.new", std::process::id()));
+    let _ = fs::remove_file(&tmp);
+    write_new(&tmp).map_err(|e| format!("Could not write {}: {e}", tmp.display()))?;
+    strip_motw(&tmp);
+
+    if dest.exists() {
+        let mut old = dest.with_extension("exe.old");
+        if old.exists() && fs::remove_file(&old).is_err() {
+            // An earlier .old is still running; pick a fresh name.
+            old = dest.with_extension(format!("exe.{}.old", std::process::id()));
+        }
+        if let Err(e) = fs::rename(dest, &old) {
+            let _ = fs::remove_file(&tmp);
+            return Err(format!("Could not move the old copy aside ({}): {e}", dest.display()));
+        }
+        if let Err(e) = fs::rename(&tmp, dest) {
+            let _ = fs::rename(&old, dest);
+            return Err(format!("Could not install {}: {e}", dest.display()));
+        }
+        let _ = fs::remove_file(&old); // Fails while the old copy runs; fine.
+    } else {
+        fs::rename(&tmp, dest).map_err(|e| format!("Could not install {}: {e}", dest.display()))?;
+    }
+    Ok(())
+}
+
+/// Delete `*.old` / `*.new` leftovers from earlier swaps (best effort).
+pub fn cleanup_leftovers() {
+    let mut dirs = vec![app_home()];
+    if let Some(dir) = env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)) {
+        dirs.push(dir);
+    }
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+            let ours = name.starts_with("windows watermark remover")
+                || name.starts_with("windows-watermark-remover");
+            if ours && (name.ends_with(".old") || name.ends_with(".new")) {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+}
+
 /// Copy the running exe into the fixed LocalAppData location (unless we already
-/// are that file). Returns the installed path.
+/// are that file, or that file is a newer version). Returns the installed path.
 pub fn install_startup_exe() -> Result<PathBuf, String> {
     let dest = installed_exe_path();
     let src = env::current_exe().map_err(|e| e.to_string())?;
 
-    fs::create_dir_all(app_home()).map_err(|e| {
-        format!("Could not create the app folder under Local AppData: {e}")
-    })?;
+    fs::create_dir_all(app_home())
+        .map_err(|e| format!("Could not create the app folder under Local AppData: {e}"))?;
 
     if dest.exists() && paths_equal(&src, &dest) {
-        append_startup_log(&format!(
-            "Already running from installed copy: {}",
-            dest.display()
-        ));
+        append_startup_log(&format!("Already running from installed copy: {}", dest.display()));
+        strip_motw(&dest);
         return Ok(dest);
     }
 
-    // Prefer a replace that works even if an older copy is locked: write temp then rename.
-    let tmp = dest.with_extension("exe.new");
-    if tmp.exists() {
-        let _ = fs::remove_file(&tmp);
-    }
-    fs::copy(&src, &tmp).map_err(|e| {
-        format!(
-            "Could not copy to {}: {e}",
-            tmp.display()
-        )
-    })?;
-
+    let mine = current_version();
     if dest.exists() {
-        // Best-effort replace; if the old file is locked, keep the .new and use it in Run.
-        match fs::remove_file(&dest) {
-            Ok(()) => {
-                fs::rename(&tmp, &dest).map_err(|e| {
-                    format!("Could not install {}: {e}", dest.display())
-                })?;
-            }
-            Err(err) => {
+        if let Some(theirs) = installed_version() {
+            if theirs > mine {
                 append_startup_log(&format!(
-                    "Could not replace old install ({err}); using {}",
-                    tmp.display()
+                    "Installed copy is newer ({theirs} > {mine}); leaving it in place."
                 ));
-                // Point Run at the .new file as a fallback name — better: rename with unique.
-                // Fall back: leave as APP_EXE_NAME.new won't look good. Try copy overwrite.
-                let _ = fs::remove_file(&tmp);
-                fs::copy(&src, &dest).map_err(|e| {
-                    format!(
-                        "Could not update installed copy at {}: {e}. Close any running copy and try again.",
-                        dest.display()
-                    )
-                })?;
+                strip_motw(&dest);
+                return Ok(dest);
             }
         }
-    } else {
-        fs::rename(&tmp, &dest).map_err(|e| {
-            format!("Could not install {}: {e}", dest.display())
-        })?;
     }
 
-    append_startup_log(&format!(
-        "Installed silent copy as {}",
-        dest.display()
-    ));
+    replace_exe(&dest, |tmp| fs::copy(&src, tmp).map(|_| ()))?;
+    record_installed_version(&mine);
+    append_startup_log(&format!("Installed silent copy {mine} as {}", dest.display()));
     Ok(dest)
 }
 
@@ -271,6 +356,7 @@ fn disable_logon_run() -> Result<(), String> {
             )),
         }
     }
+    let _ = fs::remove_file(version_file());
     Ok(())
 }
 

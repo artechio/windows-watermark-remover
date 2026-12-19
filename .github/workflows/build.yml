@@ -27,6 +27,9 @@ jobs:
         run: npm ci --legacy-peer-deps
 
       - name: Build desktop app
+        env:
+          # Public key only (not a secret). Without it the build cannot self-update.
+          WWR_UPDATE_PUBKEY: ${{ vars.WWR_UPDATE_PUBKEY }}
         run: npx tauri build --no-bundle
 
       - name: Name portable exe
