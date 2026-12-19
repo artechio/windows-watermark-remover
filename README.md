@@ -19,7 +19,7 @@ After a reboot, keep that option on and use the latest release — the silent co
 
 ### Updates
 
-The app checks for a new release when it opens and offers **Update and restart**. The sign-in copy also checks once a day, after it finishes its work, and updates itself quietly. Every update is downloaded over HTTPS from this repository's Releases and installed only if its signature matches the key built into the app.
+The app checks for a new release when it opens and offers **Update and restart**. The sign-in copy also checks once a day, after it finishes its work, and updates itself quietly. Updates come over HTTPS from this repository's Releases and are checked against the SHA-256 checksum GitHub records for the file.
 
 ### "Do you want to run this file?" at sign-in
 
@@ -50,20 +50,7 @@ Requires Windows for the full desktop build. Frontend is Vite + React + shadcn/u
 
 Releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml) when you push a tag such as `v2.6.0`. The tag must match the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
 
-One-time setup for updates:
-
-1. Make an update signing key. Keep the private key and password safe; without them no further update can be published.
-
-   ```sh
-   npx tauri signer generate -w wwr-update.key
-   ```
-
-2. In the repository settings under **Secrets and variables → Actions**:
-   - variable `WWR_UPDATE_PUBKEY`: the contents of `wwr-update.key.pub`
-   - secret `TAURI_SIGNING_PRIVATE_KEY`: the contents of `wwr-update.key`
-   - secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: its password
-
-The workflow publishes the exe, its `.sig`, `latest.json` (what the app checks) and `SHA256SUMS.txt`. Builds made without `WWR_UPDATE_PUBKEY` never update themselves. Only versions from 2.6.0 onward can update; anyone on an older version needs to download 2.6.0 once.
+No setup is needed. The workflow publishes `Windows-Watermark-Remover.exe` and `SHA256SUMS.txt`; the app finds new versions through the GitHub API. A release you publish by hand also works, as long as it has a version tag (for example `v2.7.0`) and an asset named exactly `Windows-Watermark-Remover.exe`. Only versions from 2.6.0 onward can update; anyone on an older version needs to download 2.6.0 once.
 
 ### Code signing (optional)
 

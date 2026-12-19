@@ -180,8 +180,8 @@ export function App() {
             <AlertTitle>Version {update.available} is available</AlertTitle>
             <AlertDescription className="flex flex-col gap-2">
               <span>
-                You have {update.current}. The update is checked against the
-                project's signing key before it is installed.
+                You have {update.current}. The update is downloaded from this
+                project's GitHub releases and checked before it is installed.
                 {updateError ? ` ${updateError}` : ""}
               </span>
               <span>

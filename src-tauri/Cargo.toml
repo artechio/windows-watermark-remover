@@ -22,8 +22,7 @@ tauri = { version = "2", features = [] }
 semver = "1"
 
 [target.'cfg(windows)'.dependencies]
-base64 = "0.22"
-minisign-verify = "0.2"
+sha2 = "0.10"
 # Windows-only: TLS via the OS (schannel) so no C toolchain or bundled roots.
 ureq = { version = "2.9.4", default-features = false, features = ["native-tls"] }
 

@@ -1,100 +1,136 @@
-//! Self-update from GitHub Releases.
+//! Self-update from GitHub Releases, no signing key needed.
 //!
-//! The release workflow publishes `latest.json` next to the exe:
-//! `{ "version": "2.6.0", "notes": "...", "url": "<exe url>", "signature": "<base64 .minisig>" }`.
-//! The exe is only installed if its minisign signature matches the public key
-//! baked in at build time (`WWR_UPDATE_PUBKEY`, as printed by
-//! `npx tauri signer generate`). Builds without that key never self-update.
+//! Asks the GitHub API for the latest release, downloads its
+//! `Windows-Watermark-Remover.exe` over HTTPS, and checks it against the
+//! SHA-256 digest GitHub records for that asset. Trust rests on HTTPS to
+//! github.com and on the repository's GitHub account.
 
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use base64::Engine;
-use minisign_verify::{PublicKey, Signature};
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 use crate::constants::{app_home, installed_exe_path};
 use crate::net;
 use crate::startup::{append_startup_log, record_installed_version, replace_exe};
 
-const MANIFEST_URL: &str =
-    "https://github.com/artechio/windows-watermark-remover/releases/latest/download/latest.json";
-const ALLOWED_URL_PREFIX: &str = "https://github.com/artechio/windows-watermark-remover/releases/download/";
-const PUBKEY: Option<&str> = option_env!("WWR_UPDATE_PUBKEY");
+const LATEST_API: &str =
+    "https://api.github.com/repos/artechio/windows-watermark-remover/releases/latest";
+const ALLOWED_URL_PREFIX: &str =
+    "https://github.com/artechio/windows-watermark-remover/releases/download/";
+const ASSET_NAME: &str = "Windows-Watermark-Remover.exe";
 
 /// How often the silent sign-in copy looks for a new release.
 const BACKGROUND_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize)]
+struct ApiRelease {
+    tag_name: String,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    assets: Vec<ApiAsset>,
+}
+
+#[derive(Deserialize)]
+struct ApiAsset {
+    name: String,
+    browser_download_url: String,
+    /// "sha256:<hex>", recorded by GitHub when the file was uploaded.
+    #[serde(default)]
+    digest: Option<String>,
+}
+
+#[derive(Clone)]
 pub struct Manifest {
     pub version: String,
-    #[serde(default)]
     pub notes: String,
     pub url: String,
-    pub signature: String,
+    pub sha256: String,
 }
 
 pub fn current_version() -> semver::Version {
     semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("crate version is semver")
 }
 
-fn pubkey() -> Option<&'static str> {
-    PUBKEY.map(str::trim).filter(|k| !k.is_empty())
+pub fn supported() -> bool {
+    true
 }
 
-pub fn supported() -> bool {
-    pubkey().is_some()
+fn fetch_latest() -> Result<Option<ApiRelease>, String> {
+    let resp = net::agent(Duration::from_secs(15))?
+        .get(LATEST_API)
+        .set("Accept", "application/vnd.github+json")
+        .set("X-GitHub-Api-Version", "2022-11-28")
+        .call();
+    let resp = match resp {
+        Ok(r) => r,
+        Err(ureq::Error::Status(404, _)) => return Ok(None), // No release yet.
+        Err(ureq::Error::Status(code, _)) => return Err(format!("GitHub answered HTTP {code}.")),
+        Err(e) => return Err(format!("Network error: {e}")),
+    };
+    let mut body = Vec::new();
+    resp.into_reader()
+        .take(2 << 20)
+        .read_to_end(&mut body)
+        .map_err(|e| format!("Update info interrupted: {e}"))?;
+    serde_json::from_slice(&body)
+        .map(Some)
+        .map_err(|e| format!("Update info is unreadable: {e}"))
 }
 
 /// `Ok(Some(..))` when a newer release than this exe is published.
 pub fn check() -> Result<Option<Manifest>, String> {
-    if !supported() {
+    let Some(release) = fetch_latest()? else {
+        return Ok(None);
+    };
+    let version = release.tag_name.trim().trim_start_matches('v').to_string();
+    let latest = semver::Version::parse(&version)
+        .map_err(|e| format!("Release tag {} is not a version: {e}", release.tag_name))?;
+    if latest <= current_version() {
         return Ok(None);
     }
-    let Some(body) = net::get_bytes(MANIFEST_URL, Duration::from_secs(15), 64 * 1024)? else {
-        return Ok(None); // No release with a manifest yet.
-    };
-    let manifest: Manifest =
-        serde_json::from_slice(&body).map_err(|e| format!("Update info is unreadable: {e}"))?;
-    let latest = semver::Version::parse(manifest.version.trim().trim_start_matches('v'))
-        .map_err(|e| format!("Update version is unreadable: {e}"))?;
-    Ok((latest > current_version()).then_some(manifest))
+    let asset = release
+        .assets
+        .into_iter()
+        .find(|a| a.name.eq_ignore_ascii_case(ASSET_NAME))
+        .ok_or_else(|| format!("Release {} has no {ASSET_NAME}.", release.tag_name))?;
+    let sha256 = asset
+        .digest
+        .as_deref()
+        .and_then(|d| d.strip_prefix("sha256:"))
+        .map(str::to_ascii_lowercase)
+        .ok_or_else(|| format!("Release {} has no checksum for {ASSET_NAME}.", release.tag_name))?;
+    Ok(Some(Manifest {
+        version,
+        notes: release.body.unwrap_or_default(),
+        url: asset.browser_download_url,
+        sha256,
+    }))
 }
 
 pub fn manifest_version(m: &Manifest) -> semver::Version {
-    semver::Version::parse(m.version.trim().trim_start_matches('v')).unwrap_or_else(|_| current_version())
+    semver::Version::parse(&m.version).unwrap_or_else(|_| current_version())
 }
 
-/// Download the release exe and check its signature. Nothing touches disk
-/// until the signature is good.
+/// Download the release exe and check it. Nothing touches disk until it passes.
 pub fn download_verified(m: &Manifest) -> Result<Vec<u8>, String> {
     if !m.url.starts_with(ALLOWED_URL_PREFIX) {
         return Err("Update points outside this project's releases; ignoring it.".into());
     }
     let bin = net::get_bytes(&m.url, Duration::from_secs(60), 100 << 20)?
         .ok_or_else(|| "The update file is missing from the release.".to_string())?;
-    verify(&bin, &m.signature)?;
+    let actual: String = Sha256::digest(&bin).iter().map(|b| format!("{b:02x}")).collect();
+    if actual != m.sha256 {
+        return Err("The downloaded update is damaged (checksum mismatch). Not installing it.".into());
+    }
     if !bin.starts_with(b"MZ") {
         return Err("The update is not a Windows program.".into());
     }
     Ok(bin)
-}
-
-fn b64_text(s: &str) -> Result<String, String> {
-    let raw = base64::engine::general_purpose::STANDARD
-        .decode(s.trim())
-        .map_err(|e| format!("bad base64: {e}"))?;
-    String::from_utf8(raw).map_err(|e| format!("bad text: {e}"))
-}
-
-fn verify(bin: &[u8], signature_b64: &str) -> Result<(), String> {
-    let key = pubkey().ok_or("This build has no update key.")?;
-    let pk = PublicKey::decode(&b64_text(key)?).map_err(|e| format!("Update key is unreadable: {e}"))?;
-    let sig = Signature::decode(&b64_text(signature_b64)?)
-        .map_err(|e| format!("Update signature is unreadable: {e}"))?;
-    pk.verify(bin, &sig, true)
-        .map_err(|_| "The update's signature does not match. Not installing it.".to_string())
 }
 
 fn write_bytes(bin: &[u8]) -> impl FnOnce(&Path) -> std::io::Result<()> + '_ {
@@ -109,9 +145,6 @@ pub fn install_to(target: &Path, bin: &[u8]) -> Result<(), String> {
 /// Sign-in path: at most once a day, quietly update the LocalAppData copy.
 /// Runs after the watermark work is done, so it never delays sign-in.
 pub fn background_update_installed_copy() {
-    if !supported() {
-        return;
-    }
     let stamp = app_home().join("last-update-check");
     let fresh = fs::metadata(&stamp)
         .and_then(|m| m.modified())
