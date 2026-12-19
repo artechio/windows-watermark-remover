@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState } from "react"
 import { invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
-import { AlertCircleIcon, CheckCircle2Icon, EraserIcon } from "lucide-react"
+import {
+  AlertCircleIcon,
+  CheckCircle2Icon,
+  DownloadIcon,
+  EraserIcon,
+} from "lucide-react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -25,6 +30,13 @@ type PatchResult = {
   message: string
 }
 
+type UpdateStatus = {
+  supported: boolean
+  current: string
+  available: string | null
+  notes: string
+}
+
 function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
 }
@@ -37,6 +49,9 @@ export function App() {
   const [result, setResult] = useState<PatchResult | null>(null)
   const [startupEnabled, setStartupEnabled] = useState(false)
   const [startupBusy, setStartupBusy] = useState(false)
+  const [update, setUpdate] = useState<UpdateStatus | null>(null)
+  const [updating, setUpdating] = useState(false)
+  const [updateError, setUpdateError] = useState<string | null>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -49,7 +64,6 @@ export function App() {
     }
 
     let unlistenLog: (() => void) | undefined
-    let unlistenAuto: (() => void) | undefined
 
     listen<string>("wwr-log", (event) => {
       setLogs((prev) => [...prev, event.payload])
@@ -57,29 +71,16 @@ export function App() {
       unlistenLog = fn
     })
 
-    listen<PatchResult>("wwr-auto-apply", (event) => {
-      setResult(event.payload)
-      setRunning(false)
-    }).then((fn) => {
-      unlistenAuto = fn
-    })
-
     invoke<boolean>("get_startup_enabled")
       .then(setStartupEnabled)
       .catch(() => setStartupEnabled(false))
 
-    invoke<boolean>("should_auto_apply")
-      .then((auto) => {
-        if (auto) {
-          setRunning(true)
-          setLogs(["Signing in… removing the watermark automatically."])
-        }
-      })
+    invoke<UpdateStatus>("check_for_update")
+      .then(setUpdate)
       .catch(() => undefined)
 
     return () => {
       unlistenLog?.()
-      unlistenAuto?.()
     }
   }, [])
 
@@ -110,6 +111,18 @@ export function App() {
       setResult({ ok: false, message })
     } finally {
       setRunning(false)
+    }
+  }
+
+  async function onInstallUpdate() {
+    setUpdating(true)
+    setUpdateError(null)
+    try {
+      // On success the app restarts into the new version.
+      await invoke("install_update")
+    } catch (err) {
+      setUpdateError(err instanceof Error ? err.message : String(err))
+      setUpdating(false)
     }
   }
 
@@ -150,9 +163,8 @@ export function App() {
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-lg font-medium tracking-tight">
-                Windows Watermark Remover
+                Windows Insider Watermark Remover
               </h1>
-              <Badge variant="secondary">Insider</Badge>
             </div>
             <p className="text-sm text-muted-foreground">
               Hide the evaluation copy text in the corner of your Insider
@@ -161,12 +173,36 @@ export function App() {
           </div>
         </div>
 
+        {update?.available ? (
+          <Alert>
+            <DownloadIcon />
+            <AlertTitle>Version {update.available} is available</AlertTitle>
+            <AlertDescription className="flex flex-col gap-2">
+              <span>
+                You have {update.current}. The update is downloaded from this
+                project's GitHub releases and checked before it is installed.
+                {updateError ? ` ${updateError}` : ""}
+              </span>
+              <span>
+                <Button size="sm" onClick={onInstallUpdate} disabled={updating}>
+                  {updating ? (
+                    <Spinner data-icon="inline-start" />
+                  ) : (
+                    <DownloadIcon data-icon="inline-start" />
+                  )}
+                  {updating ? "Updating…" : "Update and restart"}
+                </Button>
+              </span>
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
         <Card className="flex min-h-0 flex-1 flex-col">
           <CardHeader className="border-b">
             <CardTitle>Remove evaluation watermark</CardTitle>
             <CardDescription>
-              Hides the corner “Evaluation copy” text on Windows Insider
-              builds. Does not activate Windows.
+              Hides the corner “Evaluation copy” text on Windows Insider builds.
+              Does not activate Windows.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col gap-3">
@@ -194,7 +230,9 @@ export function App() {
             {result ? (
               <Alert variant={result.ok ? "default" : "destructive"}>
                 {result.ok ? <CheckCircle2Icon /> : <AlertCircleIcon />}
-                <AlertTitle>{result.ok ? "Done" : "Something went wrong"}</AlertTitle>
+                <AlertTitle>
+                  {result.ok ? "Done" : "Something went wrong"}
+                </AlertTitle>
                 <AlertDescription>{result.message}</AlertDescription>
               </Alert>
             ) : null}
@@ -208,7 +246,7 @@ export function App() {
                   <p className="text-xs text-muted-foreground">
                     Optional. Saves a silent copy in your user folder and runs
                     it after sign-in — no clicks, and it still works if you
-                    delete this download.
+                    delete this download. The copy also updates itself.
                   </p>
                 </div>
                 <Switch
@@ -223,7 +261,8 @@ export function App() {
           <Separator />
           <CardFooter className="justify-between gap-3">
             <p className="text-xs text-muted-foreground">
-              No installer. Does not change Windows activation.
+              {update ? `Version ${update.current}. ` : ""}No installer. Does
+              not change Windows activation.
             </p>
             <Button onClick={onRemove} disabled={running}>
               {running ? (

@@ -1,0 +1,102 @@
+name: Release
+
+# Push a tag like v2.6.0 (matching the version in package.json,
+# src-tauri/Cargo.toml and src-tauri/tauri.conf.json) to publish a release
+# that installed copies pick up automatically. No setup needed.
+#
+# Optional Authenticode signing with Azure Artifact Signing:
+#   Variables  AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT, AZURE_SIGNING_PROFILE
+#   Secrets    AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      EXE: Windows-Insider-Watermark-Remover.exe
+      OUT: release-out
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check the tag matches the app version
+        shell: pwsh
+        run: |
+          $tag  = "${{ github.ref_name }}".TrimStart('v')
+          $conf = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $pkg  = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $cargo = (Select-String -Path src-tauri/Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          "tag=$tag tauri.conf=$conf package.json=$pkg Cargo.toml=$cargo"
+          if ($tag -ne $conf -or $tag -ne $pkg -or $tag -ne $cargo) {
+            throw "Tag $tag does not match the app version in every file."
+          }
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Build desktop app
+        run: npx tauri build --no-bundle
+
+      - name: Collect exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force $env:OUT | Out-Null
+          Copy-Item src-tauri/target/release/wwr.exe "$env:OUT/$env:EXE"
+
+      # Authenticode: removes the SmartScreen "unknown publisher" warning over
+      # time. Skipped until the Azure variables are set.
+      - name: Authenticode sign (Azure Artifact Signing)
+        if: ${{ vars.AZURE_SIGNING_ENDPOINT != '' }}
+        uses: azure/trusted-signing-action@v0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          trusted-signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files-folder: ${{ env.OUT }}
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Write checksums
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash "$env:OUT/$env:EXE" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $env:EXE" | Set-Content -Encoding utf8NoBOM "$env:OUT/SHA256SUMS.txt"
+
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $files = @("$env:OUT/$env:EXE", "$env:OUT/SHA256SUMS.txt")
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --clobber
+          } else {
+            gh release create $tag @files --title "$tag" --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Publishing the release failed." }

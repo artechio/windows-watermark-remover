@@ -1,72 +1,86 @@
 use std::ffi::c_void;
 use std::mem::size_of;
-use std::path::Path;
 
-use sysinfo::{ProcessRefreshKind, RefreshKind, System};
+use windows::core::PWSTR;
 use windows::Win32::Foundation::{CloseHandle, FALSE, HANDLE, HMODULE};
 use windows::Win32::System::Diagnostics::Debug::ReadProcessMemory;
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
 use windows::Win32::System::ProcessStatus::{
     EnumProcessModulesEx, GetModuleFileNameExW, LIST_MODULES_ALL,
 };
 use windows::Win32::System::Threading::{
-    OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE,
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_INFORMATION,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_VM_OPERATION, PROCESS_VM_READ, PROCESS_VM_WRITE,
 };
 
 use crate::constants::{EXPLORER_PATH, SHELL32_PATH};
 
+/// Wait (up to ~60 s) for any Explorer process. Polls a cheap process snapshot.
 pub fn wait_for_explorer() {
-    for _ in 0..120 {
+    for _ in 0..240 {
         if !explorer_pids().is_empty() {
             return;
         }
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        std::thread::sleep(std::time::Duration::from_millis(250));
     }
 }
 
-/// Wait until Explorer is up and the Program Manager desktop window exists.
-/// At sign-in Explorer often restarts; callers should still retry the patch.
-pub fn wait_for_desktop(emit: &dyn Fn(String)) {
-    wait_for_explorer();
-    emit("Desktop shell process found.".into());
-
-    for i in 0..60 {
-        if desktop_ready() {
-            emit("Desktop window is ready.".into());
-            // Give composition a moment so the watermark painter is live.
-            std::thread::sleep(std::time::Duration::from_secs(3));
-            return;
-        }
-        if i % 5 == 0 {
-            emit("Waiting for the desktop window…".into());
-        }
-        std::thread::sleep(std::time::Duration::from_millis(500));
-    }
-    emit("Desktop window wait timed out — continuing anyway.".into());
-    std::thread::sleep(std::time::Duration::from_secs(2));
-}
-
-fn desktop_ready() -> bool {
+/// True once the Program Manager desktop window exists.
+pub fn desktop_ready() -> bool {
     use windows::core::s;
     use windows::Win32::UI::WindowsAndMessaging::FindWindowA;
     unsafe { FindWindowA(s!("Progman"), s!("Program Manager")).0 != 0 }
 }
 
+/// PIDs of C:\Windows\explorer.exe processes for any user we can see.
+/// A Toolhelp snapshot costs about a millisecond, unlike a full process
+/// inventory, so it is fine to call often during sign-in.
 pub fn explorer_pids() -> Vec<u32> {
-    let sys = System::new_with_specifics(
-        RefreshKind::new().with_processes(ProcessRefreshKind::everything()),
-    );
-    let target = Path::new(EXPLORER_PATH);
-    sys.processes()
-        .values()
-        .filter_map(|proc| {
-            let exe = proc.exe()?;
-            if exe.to_string_lossy().eq_ignore_ascii_case(&target.to_string_lossy()) {
-                Some(proc.pid().as_u32())
-            } else {
-                None
+    let mut out = Vec::new();
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return out;
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        if Process32FirstW(snap, &mut entry).is_ok() {
+            loop {
+                let len = entry
+                    .szExeFile
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                let name = String::from_utf16_lossy(&entry.szExeFile[..len]);
+                if name.eq_ignore_ascii_case("explorer.exe") && is_system_explorer(entry.th32ProcessID)
+                {
+                    out.push(entry.th32ProcessID);
+                }
+                if Process32NextW(snap, &mut entry).is_err() {
+                    break;
+                }
             }
-        })
-        .collect()
+        }
+        let _ = CloseHandle(snap);
+    }
+    out.sort_unstable();
+    out
+}
+
+/// Confirm the image path is the real Windows Explorer, not a look-alike name.
+unsafe fn is_system_explorer(pid: u32) -> bool {
+    let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid) else {
+        return false;
+    };
+    let mut buf = [0u16; 1024];
+    let mut len = buf.len() as u32;
+    let ok = QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len)
+        .is_ok();
+    let _ = CloseHandle(handle);
+    ok && String::from_utf16_lossy(&buf[..len as usize]).eq_ignore_ascii_case(EXPLORER_PATH)
 }
 
 pub unsafe fn open_explorer(pid: u32) -> Result<HANDLE, String> {

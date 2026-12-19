@@ -1,23 +1,35 @@
-# Windows Watermark Remover
+# Windows Insider Watermark Remover
 
-Portable Windows app that hides the Insider **Evaluation copy** watermark in the desktop corner. No installer. Does not change Windows activation.
+Portable app for **Windows Insider (pre-release) builds** that hides the **Evaluation copy** build text in the desktop corner. No installer.
 
-![Windows Watermark Remover app window](docs/app-screenshot.png)
+It has nothing to do with Windows activation: it does not activate Windows and does not touch the "Activate Windows" notice.
+
+![Windows Insider Watermark Remover app window](docs/app-screenshot.png)
 
 ## Download
 
-Get the latest build from [Releases](https://github.com/artechio/windows-watermark-remover/releases/latest).
+Get the latest build from [Releases](https://github.com/artechio/wiwr/releases/latest). See the [code signing policy](#code-signing-policy).
 
-1. Download **Windows-Watermark-Remover.exe**
+1. Download **Windows-Insider-Watermark-Remover.exe**
 2. Run it
 3. Click **Remove watermark**
 4. Optionally turn on **Remove again after I sign in**
 
-When that option is on, the app keeps a silent copy as **Windows Watermark Remover.exe** under your Local AppData folder and registers that fixed path for sign-in — so deleting the download on your Desktop does not break it.
+When that option is on, the app keeps a silent copy as **Windows Insider Watermark Remover.exe** under your Local AppData folder and registers that fixed path for sign-in — so deleting the download on your Desktop does not break it.
 
-After a reboot, keep that option on and use the latest release — the silent copy re-applies quietly at sign-in for a couple of minutes so the watermark stays gone if Windows refreshes the desktop.
+After a reboot, keep that option on and use the latest release — the silent copy re-applies quietly at sign-in for a couple of minutes so the watermark stays gone if Windows refreshes the desktop. It patches Explorer as soon as Explorer loads, usually before the desktop is drawn.
 
-CI builds are also available from [Actions](https://github.com/artechio/windows-watermark-remover/actions).
+Earlier versions were called **Windows Watermark Remover**. Opening 2.6.0 moves an existing install to the new name, keeps the sign-in option on, and removes the old startup entry.
+
+### Updates
+
+The app checks for a new release when it opens and offers **Update and restart**. The sign-in copy also checks once a day, after it finishes its work, and updates itself quietly. Updates come over HTTPS from this repository's Releases and are checked against the SHA-256 checksum GitHub records for the file.
+
+### "Do you want to run this file?" at sign-in
+
+Older versions copied the browser's "downloaded from the internet" mark onto the sign-in copy, so Windows asked about it at every sign-in. From 2.6.0 the mark is removed from the sign-in copy. To fix an existing copy, open 2.6.0 once and click **Remove watermark**.
+
+CI builds are also available from [Actions](https://github.com/artechio/wiwr/actions).
 
 ## What it does
 
@@ -37,6 +49,41 @@ npm run build:app
 ```
 
 Requires Windows for the full desktop build. Frontend is Vite + React + shadcn/ui. Backend is Rust / Tauri 2.
+
+## Publishing releases
+
+Releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml) when you push a tag such as `v2.6.0`. The tag must match the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
+
+No setup is needed. The workflow publishes `Windows-Insider-Watermark-Remover.exe` and `SHA256SUMS.txt`; the app finds new versions through the GitHub API. A release you publish by hand also works, as long as it has a version tag (for example `v2.7.0`) and an asset named exactly `Windows-Insider-Watermark-Remover.exe`. Only versions from 2.6.0 onward can update; anyone on an older version needs to download 2.6.0 once.
+
+### Code signing (optional)
+
+Without an Authenticode signature, Windows SmartScreen warns about the first download. The release workflow signs the exe with [Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/) when these are set:
+
+- variables `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_SIGNING_PROFILE`
+- secrets `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`
+
+[SignPath Foundation](https://signpath.org/) offers free signing for open-source projects and is an alternative.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (application in progress; releases are unsigned until it is approved).
+
+- Committers and reviewers: [members of this repository](https://github.com/artechio/wiwr/graphs/contributors)
+- Approvers: the [repository owner](https://github.com/artechio)
+
+Only releases built by this repository's [release workflow](.github/workflows/release.yml) from a tagged commit are signed.
+
+## Privacy policy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+It contacts only these services, and sends no personal data to them:
+
+- `msdl.microsoft.com`, Microsoft's public symbol server, to download the symbol file for your Windows build's `shell32.dll`.
+- `api.github.com` and `github.com`, to check this repository's releases for updates and download them.
+
+It does not collect usage data or analytics. Logs and saved settings stay on your computer under `%LOCALAPPDATA%\Windows Insider Watermark Remover`.
 
 ## Credits
 

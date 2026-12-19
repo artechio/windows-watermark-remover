@@ -124,25 +124,34 @@ fn cleanup_old_rva_files(dir: &Path) {
     }
 }
 
+/// Compare bytes at shell32+rva in a live Explorer. Waits up to ~30 s for
+/// Explorer and shell32 to appear, because at sign-in this can run before the
+/// desktop shell has finished loading.
 fn verify_live(rva: u32, expected: &[u8]) -> Result<bool, String> {
     if expected.is_empty() {
         return Ok(false);
     }
-    let pid = explorer_pids()
-        .into_iter()
-        .next()
-        .ok_or_else(|| "The desktop shell is not running.".to_string())?;
-    unsafe {
-        let handle = open_explorer(pid)?;
-        let base = match shell32_base(handle) {
-            Ok(b) => b,
-            Err(e) => {
-                close(handle);
-                return Err(e);
+    crate::explorer::wait_for_explorer();
+    let mut last_err = "The desktop shell is not running.".to_string();
+    for _ in 0..120 {
+        if let Some(pid) = explorer_pids().into_iter().next() {
+            unsafe {
+                match open_explorer(pid) {
+                    Ok(handle) => {
+                        let base = shell32_base(handle);
+                        let ok = base.as_ref().map(|b| verify_rva(handle, *b, rva, expected));
+                        close(handle);
+                        match ok {
+                            Ok(ok) => return Ok(ok),
+                            Err(e) => last_err = e.clone(),
+                        }
+                    }
+                    // Explorer may have just exited or not be ours; retry.
+                    Err(e) => last_err = e,
+                }
             }
-        };
-        let ok = verify_rva(handle, base, rva, expected);
-        close(handle);
-        Ok(ok)
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
     }
+    Err(last_err)
 }
