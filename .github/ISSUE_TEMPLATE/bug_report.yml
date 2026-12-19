@@ -1,0 +1,52 @@
+name: Bug report
+description: The watermark didn't go away, the app crashed, or something else is wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. For a security problem, please use [a private report](https://github.com/artechio/windows-watermark-remover/security/advisories/new) instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: Shown at the bottom of the app window, for example 2.6.0.
+    validations:
+      required: true
+  - type: input
+    id: windows-build
+    attributes:
+      label: Windows build
+      description: Run `winver` and copy the version and OS build, for example "Version 25H2 (OS Build 27950.1000)".
+    validations:
+      required: true
+  - type: dropdown
+    id: when
+    attributes:
+      label: When does it happen?
+      options:
+        - When I click Remove watermark
+        - After I sign in (with "Remove again after I sign in" on)
+        - When updating the app
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Activity log
+      description: |
+        Copy the log from the app window. For sign-in problems, attach `startup.log` from `%LOCALAPPDATA%\Windows Watermark Remover`.
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots, antivirus in use, or anything else that might help.
