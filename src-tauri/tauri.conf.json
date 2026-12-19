@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Windows Watermark Remover",
+  "productName": "Windows Insider Watermark Remover",
   "version": "2.6.0",
   "identifier": "com.artechio.wwr",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Windows Watermark Remover",
+        "title": "Windows Insider Watermark Remover",
         "width": 720,
         "height": 640,
         "resizable": true,

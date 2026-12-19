@@ -14,7 +14,7 @@ pub fn agent(read_timeout: Duration) -> Result<ureq::Agent, String> {
         .tls_connector(Arc::new(tls))
         .timeout_connect(Duration::from_secs(10))
         .timeout_read(read_timeout)
-        .user_agent(concat!("windows-watermark-remover/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("windows-insider-watermark-remover/", env!("CARGO_PKG_VERSION")))
         .build())
 }
 

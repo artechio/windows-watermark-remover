@@ -163,9 +163,8 @@ export function App() {
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-lg font-medium tracking-tight">
-                Windows Watermark Remover
+                Windows Insider Watermark Remover
               </h1>
-              <Badge variant="secondary">Insider</Badge>
             </div>
             <p className="text-sm text-muted-foreground">
               Hide the evaluation copy text in the corner of your Insider

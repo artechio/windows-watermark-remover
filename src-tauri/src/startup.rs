@@ -14,7 +14,9 @@ use windows::Win32::System::Registry::{
     REG_VALUE_TYPE, RRF_RT_REG_SZ,
 };
 
-use crate::constants::{app_home, data_dir, installed_exe_path, RUN_VALUE_NAME};
+use crate::constants::{
+    app_home, data_dir, installed_exe_path, legacy_app_home, LEGACY_NAME, RUN_VALUE_NAME,
+};
 use crate::update::current_version;
 
 const RUN_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -147,7 +149,9 @@ pub fn cleanup_leftovers() {
         let Ok(entries) = fs::read_dir(&dir) else { continue };
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
-            let ours = name.starts_with("windows watermark remover")
+            let ours = name.starts_with("windows insider watermark remover")
+                || name.starts_with("windows-insider-watermark-remover")
+                || name.starts_with("windows watermark remover")
                 || name.starts_with("windows-watermark-remover");
             if ours && (name.ends_with(".old") || name.ends_with(".new")) {
                 let _ = fs::remove_file(entry.path());
@@ -233,8 +237,12 @@ fn exe_path_from_run_value(value: &str) -> Option<PathBuf> {
 }
 
 fn read_run_value() -> Option<String> {
+    read_run_value_named(RUN_VALUE_NAME)
+}
+
+fn read_run_value_named(value_name: &str) -> Option<String> {
     let mut subkey = wide(RUN_SUBKEY);
-    let mut name = wide(RUN_VALUE_NAME);
+    let mut name = wide(value_name);
     let mut data = vec![0u16; 1024];
     let mut data_size = (data.len() * 2) as u32;
     let mut data_type = REG_VALUE_TYPE::default();
@@ -306,8 +314,12 @@ fn write_run_value(command: &str) -> Result<(), String> {
 }
 
 fn clear_run_value() -> Result<(), String> {
+    clear_run_value_named(RUN_VALUE_NAME)
+}
+
+fn clear_run_value_named(value_name: &str) -> Result<(), String> {
     let mut subkey = wide(RUN_SUBKEY);
-    let mut name = wide(RUN_VALUE_NAME);
+    let mut name = wide(value_name);
     unsafe {
         let mut hkey = Default::default();
         let mut disposition = REG_CREATE_KEY_DISPOSITION::default();
@@ -371,4 +383,51 @@ pub fn refresh_startup_install_if_enabled() -> Result<(), String> {
     write_run_value(&command)?;
     append_startup_log(&format!("Refreshed startup entry: {command}"));
     Ok(())
+}
+
+/// Move a pre-2.6.0 install ("Windows Watermark Remover") to the new name:
+/// keep the sign-in option on if it was on, carry over the saved fix so no
+/// download is needed, then remove the old startup entry and folder.
+/// Safe to call on every start; does nothing once migrated.
+pub fn migrate_legacy_install() {
+    let legacy_run = read_run_value_named(LEGACY_NAME).is_some();
+    let old_home = legacy_app_home().filter(|p| p.exists());
+    if !legacy_run && old_home.is_none() {
+        return;
+    }
+    append_startup_log("Moving the older \"Windows Watermark Remover\" install to the new name.");
+
+    if let Some(old) = &old_home {
+        let _ = fs::create_dir_all(app_home());
+        if let Ok(entries) = fs::read_dir(old) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let keep = path.extension().is_some_and(|e| e == "rva")
+                    || entry.file_name() == "patterns.bin";
+                let dest = app_home().join(entry.file_name());
+                if keep && !dest.exists() {
+                    let _ = fs::copy(&path, &dest);
+                }
+            }
+        }
+    }
+
+    if legacy_run {
+        // Turn the option on under the new name first, so a failure never
+        // leaves the user with neither entry.
+        let ok = read_run_value().is_some() || enable_logon_run().is_ok();
+        if ok {
+            let _ = clear_run_value_named(LEGACY_NAME);
+        } else {
+            append_startup_log("Could not move the sign-in option; keeping the old entry for now.");
+            return;
+        }
+    }
+
+    if let Some(old) = &old_home {
+        // Fails while the old copy is still running; retried on the next start.
+        if fs::remove_dir_all(old).is_ok() {
+            append_startup_log("Removed the older install folder.");
+        }
+    }
 }

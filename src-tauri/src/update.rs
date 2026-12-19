@@ -1,7 +1,7 @@
 //! Self-update from GitHub Releases, no signing key needed.
 //!
 //! Asks the GitHub API for the latest release, downloads its
-//! `Windows-Watermark-Remover.exe` over HTTPS, and checks it against the
+//! `Windows-Insider-Watermark-Remover.exe` over HTTPS, and checks it against the
 //! SHA-256 digest GitHub records for that asset. Trust rests on HTTPS to
 //! github.com and on the repository's GitHub account.
 
@@ -19,9 +19,15 @@ use crate::startup::{append_startup_log, record_installed_version, replace_exe};
 
 const LATEST_API: &str =
     "https://api.github.com/repos/artechio/windows-watermark-remover/releases/latest";
-const ALLOWED_URL_PREFIX: &str =
-    "https://github.com/artechio/windows-watermark-remover/releases/download/";
-const ASSET_NAME: &str = "Windows-Watermark-Remover.exe";
+/// The second entry keeps updates working if the repository is renamed to
+/// match the app (GitHub redirects the API call, not the download URL check).
+const ALLOWED_URL_PREFIXES: [&str; 2] = [
+    "https://github.com/artechio/windows-watermark-remover/releases/download/",
+    "https://github.com/artechio/windows-insider-watermark-remover/releases/download/",
+];
+const ASSET_NAME: &str = "Windows-Insider-Watermark-Remover.exe";
+/// Asset name used before 2.6.0, accepted as a fallback.
+const LEGACY_ASSET_NAME: &str = "Windows-Watermark-Remover.exe";
 
 /// How often the silent sign-in copy looks for a new release.
 const BACKGROUND_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
@@ -93,11 +99,13 @@ pub fn check() -> Result<Option<Manifest>, String> {
     if latest <= current_version() {
         return Ok(None);
     }
-    let asset = release
-        .assets
-        .into_iter()
-        .find(|a| a.name.eq_ignore_ascii_case(ASSET_NAME))
+    let mut assets = release.assets;
+    let pick = assets
+        .iter()
+        .position(|a| a.name.eq_ignore_ascii_case(ASSET_NAME))
+        .or_else(|| assets.iter().position(|a| a.name.eq_ignore_ascii_case(LEGACY_ASSET_NAME)))
         .ok_or_else(|| format!("Release {} has no {ASSET_NAME}.", release.tag_name))?;
+    let asset = assets.swap_remove(pick);
     let sha256 = asset
         .digest
         .as_deref()
@@ -118,7 +126,7 @@ pub fn manifest_version(m: &Manifest) -> semver::Version {
 
 /// Download the release exe and check it. Nothing touches disk until it passes.
 pub fn download_verified(m: &Manifest) -> Result<Vec<u8>, String> {
-    if !m.url.starts_with(ALLOWED_URL_PREFIX) {
+    if !ALLOWED_URL_PREFIXES.iter().any(|p| m.url.starts_with(p)) {
         return Err("Update points outside this project's releases; ignoring it.".into());
     }
     let bin = net::get_bytes(&m.url, Duration::from_secs(60), 100 << 20)?

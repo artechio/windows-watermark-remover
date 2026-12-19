@@ -23,7 +23,7 @@ jobs:
   release:
     runs-on: windows-latest
     env:
-      EXE: Windows-Watermark-Remover.exe
+      EXE: Windows-Insider-Watermark-Remover.exe
       OUT: release-out
     steps:
       - name: Checkout

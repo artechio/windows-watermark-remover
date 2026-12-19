@@ -9,7 +9,7 @@ Open a [bug report](https://github.com/artechio/windows-watermark-remover/issues
 - your Windows build (run `winver`)
 - the app version (shown at the bottom of the window)
 - what happened, and the activity log from the window
-- for problems after sign-in: `startup.log` from `%LOCALAPPDATA%\Windows Watermark Remover`
+- for problems after sign-in: `startup.log` from `%LOCALAPPDATA%\Windows Insider Watermark Remover`
 
 For a security problem, follow [SECURITY.md](SECURITY.md) instead of opening an issue.
 

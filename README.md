@@ -1,21 +1,25 @@
-# Windows Watermark Remover
+# Windows Insider Watermark Remover
 
-Portable Windows app that hides the Insider **Evaluation copy** watermark in the desktop corner. No installer. Does not change Windows activation.
+Portable app for **Windows Insider (pre-release) builds** that hides the **Evaluation copy** build text in the desktop corner. No installer.
 
-![Windows Watermark Remover app window](docs/app-screenshot.png)
+It has nothing to do with Windows activation: it does not activate Windows and does not touch the "Activate Windows" notice.
+
+![Windows Insider Watermark Remover app window](docs/app-screenshot.png)
 
 ## Download
 
 Get the latest build from [Releases](https://github.com/artechio/windows-watermark-remover/releases/latest).
 
-1. Download **Windows-Watermark-Remover.exe**
+1. Download **Windows-Insider-Watermark-Remover.exe**
 2. Run it
 3. Click **Remove watermark**
 4. Optionally turn on **Remove again after I sign in**
 
-When that option is on, the app keeps a silent copy as **Windows Watermark Remover.exe** under your Local AppData folder and registers that fixed path for sign-in — so deleting the download on your Desktop does not break it.
+When that option is on, the app keeps a silent copy as **Windows Insider Watermark Remover.exe** under your Local AppData folder and registers that fixed path for sign-in — so deleting the download on your Desktop does not break it.
 
 After a reboot, keep that option on and use the latest release — the silent copy re-applies quietly at sign-in for a couple of minutes so the watermark stays gone if Windows refreshes the desktop. It patches Explorer as soon as Explorer loads, usually before the desktop is drawn.
+
+Earlier versions were called **Windows Watermark Remover**. Opening 2.6.0 moves an existing install to the new name, keeps the sign-in option on, and removes the old startup entry.
 
 ### Updates
 
@@ -50,7 +54,7 @@ Requires Windows for the full desktop build. Frontend is Vite + React + shadcn/u
 
 Releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml) when you push a tag such as `v2.6.0`. The tag must match the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
 
-No setup is needed. The workflow publishes `Windows-Watermark-Remover.exe` and `SHA256SUMS.txt`; the app finds new versions through the GitHub API. A release you publish by hand also works, as long as it has a version tag (for example `v2.7.0`) and an asset named exactly `Windows-Watermark-Remover.exe`. Only versions from 2.6.0 onward can update; anyone on an older version needs to download 2.6.0 once.
+No setup is needed. The workflow publishes `Windows-Insider-Watermark-Remover.exe` and `SHA256SUMS.txt`; the app finds new versions through the GitHub API. A release you publish by hand also works, as long as it has a version tag (for example `v2.7.0`) and an asset named exactly `Windows-Insider-Watermark-Remover.exe`. Only versions from 2.6.0 onward can update; anyone on an older version needs to download 2.6.0 once.
 
 ### Code signing (optional)
 

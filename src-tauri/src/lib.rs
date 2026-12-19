@@ -326,6 +326,7 @@ pub fn try_run_startup_apply() -> Option<i32> {
 
     let result = run_startup(&emit);
     // Only after the watermark work: never slows sign-in.
+    startup::migrate_legacy_install();
     update::background_update_installed_copy();
     match &result {
         Ok(()) => {
@@ -350,7 +351,10 @@ pub fn try_run_startup_apply() -> Option<i32> {
 pub fn run() {
     // Interactive UI only — startup re-apply is handled in main via try_run_startup_apply.
     #[cfg(windows)]
-    startup::cleanup_leftovers();
+    {
+        startup::migrate_legacy_install();
+        startup::cleanup_leftovers();
+    }
 
     tauri::Builder::default()
         .manage(LogBus::default())

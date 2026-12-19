@@ -43,7 +43,7 @@ body:
     attributes:
       label: Activity log
       description: |
-        Copy the log from the app window. For sign-in problems, attach `startup.log` from `%LOCALAPPDATA%\Windows Watermark Remover`.
+        Copy the log from the app window. For sign-in problems, attach `startup.log` from `%LOCALAPPDATA%\Windows Insider Watermark Remover`.
       render: text
   - type: textarea
     id: extra
