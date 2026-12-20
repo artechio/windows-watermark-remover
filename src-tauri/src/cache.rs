@@ -9,7 +9,11 @@ use crate::scan_dll;
 use crate::structural_scan;
 
 /// Resolve the desktop watermark painter in the current shell32.
-pub fn get_rva(cache_key: &str, emit: &dyn Fn(String)) -> Result<u32, String> {
+/// Resolve the watermark painter's RVA. `allow_scan` lets the heuristic
+/// structural scan run and WRITE a guess; it is false at sign-in, where
+/// patching a wrong address would crash Explorer on every logon — there we
+/// use only a saved fix, Microsoft symbols, or a previously saved pattern.
+pub fn get_rva(cache_key: &str, emit: &dyn Fn(String), allow_scan: bool) -> Result<u32, String> {
     let dir = data_dir();
     let rva_path = dir.join(format!("{cache_key}.rva"));
 
@@ -41,6 +45,17 @@ pub fn get_rva(cache_key: &str, emit: &dyn Fn(String)) -> Result<u32, String> {
     let dll_bytes = scan_dll::read_dll()?;
     if let Some(rva) = try_multi_pattern_scan(&dir, cache_key, &dll_bytes, emit)? {
         return Ok(rva);
+    }
+
+    if !allow_scan {
+        // Sign-in: never write a heuristic guess. Wait until the user opens
+        // the app once, where a wrong guess is at least visible and undone by
+        // a restart rather than crashing Explorer at every logon.
+        return Err(
+            "No saved fix or Microsoft symbols for this Windows build yet. Open the app and \
+             click Remove watermark once so a fix can be found and saved."
+                .into(),
+        );
     }
 
     emit("Scanning the desktop shell for the watermark painter…".into());
