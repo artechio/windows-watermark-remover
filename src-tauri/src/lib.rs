@@ -119,7 +119,7 @@ fn run_patch(emit: &dyn Fn(String)) -> Result<(), String> {
     let cache_key = pe_guid::shell32_cache_key(emit)?;
 
     emit("Finding the watermark painter…".into());
-    let rva = cache::get_rva(&cache_key, emit)?;
+    let rva = cache::get_rva(&cache_key, emit, true)?;
     emit("Watermark painter located.".into());
 
     emit("Applying the fix in memory…".into());
@@ -140,7 +140,9 @@ fn run_patch(emit: &dyn Fn(String)) -> Result<(), String> {
 fn run_startup(emit: &dyn Fn(String)) -> Result<(), String> {
     emit("Checking this Windows build…".into());
     let cache_key = pe_guid::shell32_cache_key(emit)?;
-    let rva = cache::get_rva(&cache_key, emit)?;
+    // allow_scan is false: at sign-in we never write a heuristic guess, so a
+    // wrong address can never crash Explorer on every logon.
+    let rva = cache::get_rva(&cache_key, emit, false)?;
     emit("Watermark painter located.".into());
     run_startup_watch(emit, rva)
 }
@@ -319,14 +321,17 @@ pub fn try_run_startup_apply() -> Option<i32> {
         // Self-heal installs made before the mark was stripped at copy time.
         startup::strip_motw(&me);
     }
+    // Must run BEFORE the patch: it carries the saved fix over from the old
+    // install's folder. If it ran afterwards, the very first sign-in after an
+    // upgrade would miss the cache and fall through to code that is skipped at
+    // sign-in, leaving the watermark until the next logon.
+    startup::migrate_legacy_install();
 
     let emit = |line: String| {
         startup::append_startup_log(&line);
     };
 
     let result = run_startup(&emit);
-    // Only after the watermark work: never slows sign-in.
-    startup::migrate_legacy_install();
     update::background_update_installed_copy();
     match &result {
         Ok(()) => {
