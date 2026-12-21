@@ -6,22 +6,11 @@ import {
   CheckCircle2Icon,
   DownloadIcon,
   EraserIcon,
+  LogInIcon,
+  RefreshCwIcon,
+  TerminalIcon,
 } from "lucide-react"
 
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
-import { Label } from "@/components/ui/label"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 
@@ -41,6 +30,8 @@ function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window
 }
 
+const tile = "rounded-[24px] p-4"
+
 export function App() {
   const [logs, setLogs] = useState<string[]>([
     "Ready. Click Remove watermark when you want to hide the evaluation text.",
@@ -52,10 +43,13 @@ export function App() {
   const [update, setUpdate] = useState<UpdateStatus | null>(null)
   const [updating, setUpdating] = useState(false)
   const [updateError, setUpdateError] = useState<string | null>(null)
-  const bottomRef = useRef<HTMLDivElement>(null)
+  const logRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" })
+    const el = logRef.current
+    if (el) {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" })
+    }
   }, [logs])
 
   useEffect(() => {
@@ -151,130 +145,175 @@ export function App() {
     }
   }
 
+  // The sign-in copy only reuses a fix that was already found, so it can be
+  // turned on once the watermark has been removed here at least once.
+  const startupAllowed = result?.ok === true || startupEnabled
+
+  const status = running
+    ? { title: "Working…", text: "Finding the watermark painter in Explorer." }
+    : result?.ok
+      ? { title: "Watermark removed", text: result.message }
+      : result
+        ? { title: "Something went wrong", text: result.message }
+        : {
+            title: "Ready",
+            text: "Hides the corner “Evaluation copy” text on Insider builds. Does not activate Windows.",
+          }
+
   return (
-    <div className="flex min-h-svh flex-col bg-background p-6">
-      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4">
-        <div className="flex items-start gap-3">
-          <img
-            src="/app-icon.png"
-            alt=""
-            className="size-12 rounded-xl ring-1 ring-foreground/10"
-          />
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg font-medium tracking-tight">
-                Windows Insider Watermark Remover
-              </h1>
+    <div className="flex h-svh flex-col gap-3 overflow-hidden bg-background p-4">
+      <header className="flex items-center gap-3 px-1">
+        <img src="/app-icon.png" alt="" className="size-9 rounded-xl" />
+        <h1 className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight">
+          Windows Insider Watermark Remover
+        </h1>
+        <span className="rounded-full bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
+          {update ? `v${update.current}` : "Portable"}
+        </span>
+      </header>
+
+      <div className="grid shrink-0 grid-cols-[1.35fr_1fr] gap-3">
+        {/* The stage: the one action this app is for. */}
+        <section
+          className={`${tile} row-span-2 flex flex-col justify-between gap-4 bg-[var(--k-stage)] text-[var(--k-on-stage)]`}
+        >
+          <div className="flex items-start gap-3">
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--k-stage-chip)]">
+              {running ? (
+                <Spinner />
+              ) : result?.ok ? (
+                <CheckCircle2Icon className="size-5" />
+              ) : result ? (
+                <AlertCircleIcon className="size-5" />
+              ) : (
+                <EraserIcon className="size-5" />
+              )}
+            </span>
+            <div className="flex min-w-0 flex-col gap-1">
+              <h2 className="text-lg leading-tight font-semibold">
+                {status.title}
+              </h2>
+              <p className="line-clamp-3 text-sm text-[var(--k-on-stage-2)]">
+                {status.text}
+              </p>
             </div>
-            <p className="text-sm text-muted-foreground">
-              Hide the evaluation copy text in the corner of your Insider
-              desktop. Clear steps show up in the log as you go.
+          </div>
+          <button
+            type="button"
+            onClick={onRemove}
+            disabled={running}
+            className="inline-flex h-12 items-center justify-center gap-2 rounded-[20px] bg-[var(--k-act)] px-5 text-sm font-semibold text-[var(--k-on-act)] shadow-[0_12px_22px_-14px_var(--k-act)] transition-transform outline-none hover:brightness-105 focus-visible:ring-3 focus-visible:ring-[var(--k-act)]/50 active:scale-[.98] disabled:opacity-40"
+          >
+            {running ? <Spinner /> : <EraserIcon className="size-4" />}
+            {running ? "Working…" : "Remove watermark"}
+          </button>
+        </section>
+
+        {/* Sign-in tile */}
+        <section
+          className={`${tile} flex items-start gap-3 bg-[var(--k-ps)] text-[var(--k-on-ps)]`}
+        >
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--k-on-ps)] text-[var(--k-ps)]">
+            <LogInIcon className="size-4" />
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <label htmlFor="startup-toggle" className="text-sm font-semibold">
+              Remove after sign-in
+            </label>
+            <p className="text-xs opacity-80">
+              {startupAllowed
+                ? "Runs a silent copy after you sign in. It updates itself."
+                : "Remove the watermark once first, then turn this on."}
             </p>
           </div>
-        </div>
+          <Switch
+            id="startup-toggle"
+            checked={startupEnabled}
+            disabled={startupBusy || !startupAllowed}
+            onCheckedChange={onStartupChange}
+          />
+        </section>
 
+        {/* Update tile */}
         {update?.available ? (
-          <Alert>
-            <DownloadIcon />
-            <AlertTitle>Version {update.available} is available</AlertTitle>
-            <AlertDescription className="flex flex-col gap-2">
-              <span>
-                You have {update.current}. The update is downloaded from this
-                project's GitHub releases and checked before it is installed.
-                {updateError ? ` ${updateError}` : ""}
-              </span>
-              <span>
-                <Button size="sm" onClick={onInstallUpdate} disabled={updating}>
-                  {updating ? (
-                    <Spinner data-icon="inline-start" />
-                  ) : (
-                    <DownloadIcon data-icon="inline-start" />
-                  )}
-                  {updating ? "Updating…" : "Update and restart"}
-                </Button>
-              </span>
-            </AlertDescription>
-          </Alert>
-        ) : null}
-
-        <Card className="flex min-h-0 flex-1 flex-col">
-          <CardHeader className="border-b">
-            <CardTitle>Remove evaluation watermark</CardTitle>
-            <CardDescription>
-              Hides the corner “Evaluation copy” text on Windows Insider builds.
-              Does not activate Windows.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex min-h-0 flex-1 flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-medium">Activity log</p>
-              <Badge variant="outline">{logs.length} lines</Badge>
+          <section
+            className={`${tile} flex items-start gap-3 bg-[var(--k-sf)] text-[var(--k-on-sf)]`}
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--k-on-sf)] text-[var(--k-sf)]">
+              <DownloadIcon className="size-4" />
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <p className="text-sm font-semibold">
+                Version {update.available} is out
+              </p>
+              <p className="line-clamp-2 text-xs opacity-80">
+                {updateError ??
+                  "Downloaded from GitHub releases and checked before install."}
+              </p>
+              <button
+                type="button"
+                onClick={onInstallUpdate}
+                disabled={updating}
+                className="inline-flex h-8 w-fit items-center gap-1.5 rounded-full bg-[var(--k-on-sf)] px-3 text-xs font-semibold text-[var(--k-sf)] outline-none focus-visible:ring-3 focus-visible:ring-[var(--k-on-sf)]/40 disabled:opacity-40"
+              >
+                {updating ? (
+                  <Spinner className="size-3.5" />
+                ) : (
+                  <DownloadIcon className="size-3.5" />
+                )}
+                {updating ? "Updating…" : "Update and restart"}
+              </button>
             </div>
-            <ScrollArea className="h-64 rounded-lg border bg-muted/30">
-              <div className="flex flex-col gap-1 p-3 font-mono text-xs leading-relaxed">
-                {logs.map((line, index) => (
-                  <div
-                    key={`${index}-${line.slice(0, 24)}`}
-                    className="text-foreground/90"
-                  >
-                    <span className="text-muted-foreground">
-                      {String(index + 1).padStart(3, "0")}
-                    </span>{" "}
-                    {line}
-                  </div>
-                ))}
-                <div ref={bottomRef} />
-              </div>
-            </ScrollArea>
-
-            {result ? (
-              <Alert variant={result.ok ? "default" : "destructive"}>
-                {result.ok ? <CheckCircle2Icon /> : <AlertCircleIcon />}
-                <AlertTitle>
-                  {result.ok ? "Done" : "Something went wrong"}
-                </AlertTitle>
-                <AlertDescription>{result.message}</AlertDescription>
-              </Alert>
-            ) : null}
-
-            {result?.ok || startupEnabled ? (
-              <div className="flex items-start justify-between gap-3 rounded-lg border p-3">
-                <div className="flex min-w-0 flex-col gap-1">
-                  <Label htmlFor="startup-toggle">
-                    Remove again after I sign in
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    Optional. Saves a silent copy in your user folder and runs
-                    it after sign-in — no clicks, and it still works if you
-                    delete this download. The copy also updates itself.
-                  </p>
-                </div>
-                <Switch
-                  id="startup-toggle"
-                  checked={startupEnabled}
-                  disabled={startupBusy}
-                  onCheckedChange={onStartupChange}
-                />
-              </div>
-            ) : null}
-          </CardContent>
-          <Separator />
-          <CardFooter className="justify-between gap-3">
-            <p className="text-xs text-muted-foreground">
-              {update ? `Version ${update.current}. ` : ""}No installer. Does
-              not change Windows activation.
-            </p>
-            <Button onClick={onRemove} disabled={running}>
-              {running ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <EraserIcon data-icon="inline-start" />
-              )}
-              {running ? "Working…" : "Remove watermark"}
-            </Button>
-          </CardFooter>
-        </Card>
+          </section>
+        ) : (
+          <section
+            className={`${tile} flex items-start gap-3 bg-[var(--k-sk)] text-[var(--k-on-sk)]`}
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--k-on-sk)] text-[var(--k-sk)]">
+              <RefreshCwIcon className="size-4" />
+            </span>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <p className="text-sm font-semibold">
+                {update ? "Up to date" : "Updates"}
+              </p>
+              <p className="text-xs opacity-80">
+                Checks GitHub releases. No installer, no account.
+              </p>
+            </div>
+          </section>
+        )}
       </div>
+
+      {/* Activity log: fills the rest of the window and scrolls on its own. */}
+      <section
+        className={`${tile} flex min-h-0 flex-1 flex-col gap-2 bg-[var(--k-log)] pb-2`}
+      >
+        <div className="flex items-center gap-2">
+          <TerminalIcon className="size-4 text-muted-foreground" />
+          <p className="flex-1 text-sm font-semibold">Activity log</p>
+          <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
+            {logs.length} lines
+          </span>
+        </div>
+        <div className="min-h-0 flex-1 overflow-hidden rounded-[14px] bg-muted">
+          <div
+            ref={logRef}
+            className="h-full [scrollbar-width:thin] overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent,black_18px)] px-3 py-2 font-mono text-xs leading-relaxed"
+          >
+            {logs.map((line, index) => (
+              <div
+                key={`${index}-${line.slice(0, 24)}`}
+                className="text-foreground/90"
+              >
+                <span className="text-muted-foreground select-none">
+                  {String(index + 1).padStart(3, "0")}
+                </span>{" "}
+                {line}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
     </div>
   )
 }

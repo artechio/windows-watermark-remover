@@ -4,7 +4,10 @@ Portable app for **Windows Insider (pre-release) builds** that hides the **Evalu
 
 It has nothing to do with Windows activation: it does not activate Windows and does not touch the "Activate Windows" notice.
 
-![Windows Insider Watermark Remover app window](docs/app-screenshot.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/app-screenshot-dark.png">
+  <img alt="Windows Insider Watermark Remover app window" src="docs/app-screenshot.png" width="720">
+</picture>
 
 ## Download
 
@@ -90,7 +93,7 @@ It does not collect usage data or analytics. Logs and saved settings stay on you
 
 ## Credits
 
-Inspired by the desktop memory-patch approach explored in [UWD2](https://github.com/machineonamission/uwd2). This project is a separate implementation.
+Inspired by the desktop memory-patch approach explored in UWD2. This project is a separate implementation.
 
 ## License
 
