@@ -14,7 +14,9 @@
       {
         "title": "Windows Insider Watermark Remover",
         "width": 720,
-        "height": 640,
+        "height": 500,
+        "minWidth": 640,
+        "minHeight": 460,
         "resizable": true,
         "center": true
       }
