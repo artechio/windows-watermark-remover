@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react"
 import { invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
+import { getCurrentWindow } from "@tauri-apps/api/window"
 import {
   AlertCircleIcon,
   CheckCircle2Icon,
   DownloadIcon,
   EraserIcon,
   LogInIcon,
+  MinusIcon,
+  XIcon,
   RefreshCwIcon,
   TerminalIcon,
 } from "lucide-react"
@@ -145,9 +148,13 @@ export function App() {
     }
   }
 
-  // The sign-in copy only reuses a fix that was already found, so it can be
-  // turned on once the watermark has been removed here at least once.
-  const startupAllowed = result?.ok === true || startupEnabled
+  function onWindow(action: "minimize" | "close") {
+    if (!isTauri()) {
+      return
+    }
+    const win = getCurrentWindow()
+    void (action === "minimize" ? win.minimize() : win.close())
+  }
 
   const status = running
     ? { title: "Working…", text: "Finding the watermark painter in Explorer." }
@@ -162,14 +169,43 @@ export function App() {
 
   return (
     <div className="flex h-svh flex-col gap-3 overflow-hidden bg-background p-4">
-      <header className="flex items-center gap-3 px-1">
-        <img src="/app-icon.png" alt="" className="size-9 rounded-xl" />
-        <h1 className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight">
+      {/* The window has no Windows frame: this header is its title bar. */}
+      <header
+        data-tauri-drag-region
+        className="-mx-4 -mt-4 flex items-center gap-3 py-2 pr-2 pl-5 select-none"
+      >
+        <img
+          src="/app-icon.png"
+          alt=""
+          className="pointer-events-none size-9 rounded-xl"
+        />
+        <h1
+          data-tauri-drag-region
+          className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight"
+        >
           Windows Insider Watermark Remover
         </h1>
         <span className="rounded-full bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
           {update ? `v${update.current}` : "Portable"}
         </span>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label="Minimize"
+            onClick={() => onWindow("minimize")}
+            className="grid size-8 place-items-center rounded-[10px] text-muted-foreground outline-none hover:bg-card hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <MinusIcon className="size-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={() => onWindow("close")}
+            className="grid size-8 place-items-center rounded-[10px] text-muted-foreground outline-none hover:bg-[var(--k-pg)] hover:text-[var(--k-on-pg)] focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <XIcon className="size-4" />
+          </button>
+        </div>
       </header>
 
       <div className="grid shrink-0 grid-cols-[1.35fr_1fr] gap-3">
@@ -211,25 +247,33 @@ export function App() {
 
         {/* Sign-in tile */}
         <section
-          className={`${tile} flex items-start gap-3 bg-[var(--k-ps)] text-[var(--k-on-ps)]`}
+          onClick={(e) => {
+            // The whole tile toggles; the switch handles its own clicks.
+            if (
+              startupBusy ||
+              (e.target as HTMLElement).closest('[data-slot="switch"]')
+            ) {
+              return
+            }
+            void onStartupChange(!startupEnabled)
+          }}
+          className={`${tile} flex cursor-pointer items-start gap-3 bg-[var(--k-ps)] text-[var(--k-on-ps)]`}
         >
           <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--k-on-ps)] text-[var(--k-ps)]">
             <LogInIcon className="size-4" />
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <label htmlFor="startup-toggle" className="text-sm font-semibold">
+            <p id="startup-label" className="text-sm font-semibold">
               Remove after sign-in
-            </label>
+            </p>
             <p className="text-xs opacity-80">
-              {startupAllowed
-                ? "Runs a silent copy after you sign in. It updates itself."
-                : "Remove the watermark once first, then turn this on."}
+              Runs a silent copy after you sign in. It updates itself.
             </p>
           </div>
           <Switch
-            id="startup-toggle"
+            aria-labelledby="startup-label"
             checked={startupEnabled}
-            disabled={startupBusy || !startupAllowed}
+            disabled={startupBusy}
             onCheckedChange={onStartupChange}
           />
         </section>
